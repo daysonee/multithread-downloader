@@ -1,0 +1,7 @@
+target/
+.vscode/
+.DS_Store
+downloads/
+*.part
+*.log
+report.txt
