@@ -1,4 +1,4 @@
-package ru.daysonee;
+package ru.daysonee.downloader;
 
 public class Main {
     public static void main(String[] args) {
