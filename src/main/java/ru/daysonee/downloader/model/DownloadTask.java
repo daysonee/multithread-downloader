@@ -101,7 +101,7 @@ public class DownloadTask {
      *
      * @return имя файла
      */
-    public String getFileName() {
+    public synchronized String getFileName() {
         return fileName;
     }
 
@@ -110,7 +110,7 @@ public class DownloadTask {
      *
      * @return состояние загрузки
      */
-    public DownloadStatus getStatus() {
+    public synchronized DownloadStatus getStatus() {
         return status;
     }
 
@@ -119,7 +119,7 @@ public class DownloadTask {
      *
      * @return количество скачанных байтов
      */
-    public long getDownloadedBytes() {
+    public synchronized long getDownloadedBytes() {
         return downloadedBytes;
     }
 
@@ -128,7 +128,7 @@ public class DownloadTask {
      *
      * @return размер файла в байтах или -1, если размер неизвестен
      */
-    public long getTotalBytes() {
+    public synchronized long getTotalBytes() {
         return totalBytes;
     }
 
@@ -137,7 +137,7 @@ public class DownloadTask {
      *
      * @return количество попыток
      */
-    public int getAttempts() {
+    public synchronized int getAttempts() {
         return attempts;
     }
 
@@ -146,7 +146,7 @@ public class DownloadTask {
      *
      * @return время начала или null, если загрузка не начиналась
      */
-    public Instant getStartTime() {
+    public synchronized Instant getStartTime() {
         return startTime;
     }
 
@@ -155,7 +155,7 @@ public class DownloadTask {
      *
      * @return время завершения или null, если загрузка не завершена
      */
-    public Instant getEndTime() {
+    public synchronized Instant getEndTime() {
         return endTime;
     }
 
@@ -164,7 +164,7 @@ public class DownloadTask {
      *
      * @return сообщение об ошибке или null при её отсутствии
      */
-    public String getErrorMessage() {
+    public synchronized String getErrorMessage() {
         return errorMessage;
     }
 
@@ -175,7 +175,7 @@ public class DownloadTask {
      * @throws IllegalStateException если запуск недопустим
      *                               в текущем состоянии
      */
-    public void startDownload() {
+    public synchronized void startDownload() {
         if (status != DownloadStatus.QUEUED && status != DownloadStatus.RETRYING) {
             throw new IllegalStateException("Недопустимый переход между состояниями");
         }
@@ -196,7 +196,7 @@ public class DownloadTask {
      * @throws IllegalStateException    если загрузка не выполняется
      * @throws IllegalArgumentException если размер файла некорректен
      */
-    public void setTotalBytes(long totalBytes) {
+    public synchronized void setTotalBytes(long totalBytes) {
         if (status != DownloadStatus.DOWNLOADING) {
             throw new IllegalStateException("Недопустимое состояние вызова");
         }
@@ -215,7 +215,7 @@ public class DownloadTask {
      * @throws IllegalStateException    если загрузка не выполняется
      * @throws IllegalArgumentException если прогресс некорректен
      */
-    public void updateProgress(long downloadedBytes) {
+    public synchronized void updateProgress(long downloadedBytes) {
         if (status != DownloadStatus.DOWNLOADING) {
             throw new IllegalStateException("Недопустимвое состояние вызова");
         }
@@ -236,7 +236,7 @@ public class DownloadTask {
      *
      * @return процент загрузки от 0 до 100 или -1, если размер файла неизвестен
      */
-    public double getProgress() {
+    public synchronized double getProgress() {
         if (status == DownloadStatus.COMPLETED) {
             return 100.0;
         }
@@ -258,7 +258,7 @@ public class DownloadTask {
      * @throws IllegalStateException если загрузка не выполняется
      *                               или скачанный размер не совпадает с ожидаемым
      */
-    public void complete() {
+    public synchronized void complete() {
         if (status != DownloadStatus.DOWNLOADING) {
             throw new IllegalStateException("Недопустимвое состояние вызова");
         }
@@ -277,7 +277,7 @@ public class DownloadTask {
      * @param errorMessage описание причины повторной попытки
      * @throws IllegalStateException если загрузка не выполняется
      */
-    public void retry(String errorMessage) {
+    public synchronized void retry(String errorMessage) {
         if (status != DownloadStatus.DOWNLOADING) {
             throw new IllegalStateException("Недопустимвое состояние вызова");
         }
@@ -292,7 +292,7 @@ public class DownloadTask {
      * @throws IllegalStateException если переход в состояние
      *                               ошибки недопустим
      */
-    public void fail(String errorMessage) {
+    public synchronized void fail(String errorMessage) {
         if (status != DownloadStatus.DOWNLOADING && status != DownloadStatus.RETRYING) {
             throw new IllegalStateException("Недопустимвое состояние вызова");
         }
@@ -306,7 +306,7 @@ public class DownloadTask {
      *
      * @throws IllegalStateException если состояние уже конечное
      */
-    public void cancel() {
+    public synchronized void cancel() {
         if (status.isTerminal()) {
             throw new IllegalStateException("Недопустимвое состояние вызова");
         }
@@ -315,7 +315,14 @@ public class DownloadTask {
         errorMessage = null;
     }
 
-    public Duration getDuration() {
+    /**
+     * Возвращает продолжительность загрузки с момента начала
+     * первой попытки, включая ожидание повторных попыток
+     *
+     * @return продолжительность загрузки или Duration.ZERO,
+     *         если загрузка не начиналась
+     */
+    public synchronized Duration getDuration() {
         if (startTime == null && endTime == null) {
             return Duration.ZERO;
         }
@@ -326,5 +333,26 @@ public class DownloadTask {
             return Duration.ZERO;
         }
         return Duration.between(startTime, endTime);
+    }
+
+    /**
+     * Создаёт снимок состояния загрузки
+     *
+     * @return неизменяемый снимок состояния загрузки
+     */
+    public synchronized DownloadSnapshot snapshot() {
+        return new DownloadSnapshot(
+                id,
+                uri,
+                fileName,
+                status,
+                downloadedBytes,
+                totalBytes,
+                attempts,
+                startTime,
+                endTime,
+                errorMessage,
+                getProgress(),
+                getDuration());
     }
 }
