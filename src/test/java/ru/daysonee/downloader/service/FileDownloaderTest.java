@@ -40,6 +40,10 @@ public class FileDownloaderTest {
         if (server != null) {
             server.stop(0);
         }
+
+        if (downloader != null) {
+            downloader.close();
+        }
     }
 
     private URI createUri(String path) {

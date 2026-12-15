@@ -355,4 +355,22 @@ public class DownloadTask {
                 getProgress(),
                 getDuration());
     }
+
+    /**
+     * Устанавливает имя сохраняемого файла до начала загрузки
+     *
+     * @param fileName имя файла
+     * @throws IllegalStateException    если задача уже не в очереди
+     * @throws IllegalArgumentException если имя некорректно
+     */
+    public synchronized void setFileName(String fileName) {
+        if (status != DownloadStatus.QUEUED) {
+            throw new IllegalStateException("Нельзя изменить имя после выхода из очереди");
+        }
+        if (fileName == null || fileName.isBlank()) {
+            throw new IllegalArgumentException("Некорректное имя файла");
+        }
+
+        this.fileName = fileName;
+    }
 }

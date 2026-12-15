@@ -52,49 +52,86 @@ public class DownloadManager implements AutoCloseable {
         if (downloads.containsKey(task.getId())) {
             throw new IllegalArgumentException("Загрузка с таким ID уже существует");
         }
+        task.setFileName(target.getFileName().toString());
         Future<DownloadSnapshot> future = executor.submit(() -> execute(task, target));
         downloads.put(task.getId(), new ManagedDownload(task, future));
         return future;
     }
 
     /**
-     * Выполняет задачу загрузки в рабочем потоке
+     * Обрабатывает прерывание рабочего потока
+     *
+     * @param task задача загрузки
+     * @return снимок состояния задачи
+     */
+    private DownloadSnapshot handleInterruption(DownloadTask task) {
+
+        synchronized (task) {
+            if (!task.getStatus().isTerminal()) {
+                task.cancel();
+            }
+        }
+        Thread.currentThread().interrupt();
+        return task.snapshot();
+    }
+
+    /**
+     * Выполняет задачу загрузки в рабочем потоке c возможностью отмены и повторной
+     * загрузки
      *
      * @param task   задача загрузки
      * @param target путь к сохраняемому файлу
      * @return снимок состояния загрузки
      */
     private DownloadSnapshot execute(DownloadTask task, Path target) {
-        synchronized (task) {
-            if (task.getStatus() == DownloadStatus.CANCELLED) {
-                return task.snapshot();
-            } else {
+
+        while (true) {
+
+            synchronized (task) {
+                if (task.getStatus().isTerminal()) {
+                    return task.snapshot();
+                }
+
                 task.startDownload();
             }
-        }
-        try {
-            downloader.download(task, target);
-        } catch (IOException e) {
-            synchronized (task) {
-                if (!task.getStatus().isTerminal()) {
+
+            try {
+                downloader.download(task, target);
+                return task.snapshot();
+
+            } catch (IOException e) {
+
+                synchronized (task) {
+
+                    if (task.getStatus().isTerminal()) {
+                        return task.snapshot();
+                    }
+
                     if (Thread.currentThread().isInterrupted()) {
                         task.cancel();
-                    } else {
-                        task.fail(e.getMessage());
+                        return task.snapshot();
                     }
-                }
-            }
-        } catch (InterruptedException e) {
-            synchronized (task) {
-                if (!task.getStatus().isTerminal()) {
-                    task.cancel();
-                }
-            }
-            Thread.currentThread().interrupt();
 
+                    if (!RetryPolicy.shouldRetry(e, task.getAttempts())) {
+                        task.fail(e.getMessage());
+                        return task.snapshot();
+                    }
+
+                    task.retry(e.getMessage());
+                }
+
+                try {
+                    Thread.sleep(
+                            RetryPolicy.getDelayMillis(task.getAttempts()));
+
+                } catch (InterruptedException interruptedException) {
+                    return handleInterruption(task);
+                }
+
+            } catch (InterruptedException e) {
+                return handleInterruption(task);
+            }
         }
-        return task.snapshot();
-
     }
 
     /**
@@ -129,6 +166,10 @@ public class DownloadManager implements AutoCloseable {
      */
     @Override
     public void close() {
-        executor.close();
+        try {
+            executor.close();
+        } finally {
+            downloader.close();
+        }
     }
 }

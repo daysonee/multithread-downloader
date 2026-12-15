@@ -12,11 +12,12 @@ import java.time.Duration;
 
 import ru.daysonee.downloader.model.DownloadTask;
 import ru.daysonee.downloader.model.DownloadStatus;
+import ru.daysonee.downloader.exception.HttpDownloadException;
 
 /**
  * Выполняет попытку скачивания файла по HTTP или HTTPS
  */
-public class FileDownloader {
+public class FileDownloader implements AutoCloseable {
     private static final int BUFFER_SIZE = 8192;
 
     private final HttpClient client;
@@ -52,7 +53,7 @@ public class FileDownloader {
 
             try (InputStream input = response.body()) {
                 if (response.statusCode() != 200) {
-                    throw new IOException("Ошибка HTTP: " + response.statusCode());
+                    throw new HttpDownloadException(response.statusCode());
                 }
                 long totalBytes = response.headers().firstValueAsLong("Content-Length").orElse(-1);
                 synchronized (task) {
@@ -120,5 +121,13 @@ public class FileDownloader {
         if (Thread.currentThread().isInterrupted() || task.getStatus() == DownloadStatus.CANCELLED) {
             throw new InterruptedException("Загрузка отменена");
         }
+    }
+
+    /**
+     * Закрывает HTTP клиент
+     */
+    @Override
+    public void close() {
+        client.close();
     }
 }
