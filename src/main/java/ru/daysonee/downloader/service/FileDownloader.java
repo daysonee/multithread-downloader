@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 
 import ru.daysonee.downloader.model.DownloadTask;
+import ru.daysonee.downloader.model.DownloadStatus;
 
 /**
  * Выполняет попытку скачивания файла по HTTP или HTTPS
@@ -54,7 +55,10 @@ public class FileDownloader {
                     throw new IOException("Ошибка HTTP: " + response.statusCode());
                 }
                 long totalBytes = response.headers().firstValueAsLong("Content-Length").orElse(-1);
-                task.setTotalBytes(totalBytes);
+                synchronized (task) {
+                    checkCancelled(task);
+                    task.setTotalBytes(totalBytes);
+                }
                 try (OutputStream output = Files.newOutputStream(tempFile)) {
                     copyBody(input, output, task);
                 }
@@ -63,22 +67,58 @@ public class FileDownloader {
                     throw new IOException("Размер скачанного файла не совпадает с ожидаемым");
                 }
             }
-            return Files.move(tempFile, target);
+            synchronized (task) {
+                checkCancelled(task);
+
+                Path result = Files.move(tempFile, target);
+                task.complete();
+
+                return result;
+            }
         } finally {
             Files.deleteIfExists(tempFile);
         }
     }
 
-    private void copyBody(InputStream input, OutputStream output, DownloadTask task) throws IOException {
+    private void copyBody(InputStream input, OutputStream output,
+            DownloadTask task)
+            throws IOException, InterruptedException {
+
         byte[] buffer = new byte[BUFFER_SIZE];
         long downloadedBytes = 0;
         int bytesRead;
-        while ((bytesRead = input.read(buffer)) != -1) {
+
+        while (true) {
+            checkCancelled(task);
+
+            bytesRead = input.read(buffer);
+
+            if (bytesRead == -1) {
+                break;
+            }
+
+            checkCancelled(task);
+
             output.write(buffer, 0, bytesRead);
             downloadedBytes += bytesRead;
-            task.updateProgress(downloadedBytes);
 
+            synchronized (task) {
+                checkCancelled(task);
+                task.updateProgress(downloadedBytes);
+            }
         }
+    }
 
+    /**
+     * Проверяет, была ли отменена загрузка
+     *
+     * @param task задача загрузки
+     * @throws InterruptedException если загрузка отменена
+     */
+    private void checkCancelled(DownloadTask task) throws InterruptedException {
+
+        if (Thread.currentThread().isInterrupted() || task.getStatus() == DownloadStatus.CANCELLED) {
+            throw new InterruptedException("Загрузка отменена");
+        }
     }
 }
