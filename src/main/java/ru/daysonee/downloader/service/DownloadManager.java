@@ -11,6 +11,8 @@ import java.util.HashMap;
 import ru.daysonee.downloader.model.DownloadTask;
 import ru.daysonee.downloader.model.DownloadSnapshot;
 import ru.daysonee.downloader.model.DownloadStatus;
+import java.util.List;
+import java.util.Comparator;
 
 /**
  * Управляет параллельным скачиванием файлов с ограничением количества рабочих
@@ -171,5 +173,17 @@ public class DownloadManager implements AutoCloseable {
         } finally {
             downloader.close();
         }
+    }
+
+    /**
+     * Возвращает снимки состояний всех зарегистрированных загрузок, отсортированные по идентификатору
+     *
+     * @return список снимков загрузок
+     */
+    public synchronized List<DownloadSnapshot> getSnapshots() {
+        return downloads.values().stream()
+                .map(download -> download.task().snapshot())
+                .sorted(Comparator.comparingInt(DownloadSnapshot::id))
+                .toList();
     }
 }
