@@ -43,7 +43,9 @@ public class DownloadTask {
         if (uri.getHost() == null) {
             throw new IllegalArgumentException("В URI отсутствует имя сервера");
         }
-
+        if (uri.getPort() > 65535 || uri.getPort() == 0) {
+            throw new IllegalArgumentException("Некорректный номер порта");
+        }
         if (!("http".equalsIgnoreCase(uri.getScheme())
                 || "https".equalsIgnoreCase(uri.getScheme()))) {
             throw new IllegalArgumentException("Поддерживаются только протоколы HTTP и HTTPS");

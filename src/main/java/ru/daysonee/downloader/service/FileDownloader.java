@@ -47,8 +47,11 @@ public class FileDownloader implements AutoCloseable {
         Path tempFile = Files.createTempFile(target.getParent(), "download-", ".part");
 
         try {
-            HttpRequest request = HttpRequest.newBuilder().uri(task.getUri()).GET().build();
-
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(task.getUri())
+                    .timeout(Duration.ofSeconds(30))
+                    .GET()
+                    .build();
             HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
 
             try (InputStream input = response.body()) {
